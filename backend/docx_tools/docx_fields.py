@@ -8,6 +8,7 @@ required OOXML (w:fldChar / w:instrText) so lists update via Word's
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import re
 import zlib
 from typing import Any, Dict, List, Optional, Tuple
@@ -225,6 +226,66 @@ def ensure_update_fields_on_open(doc) -> None:
     update.set(qn("w:val"), "true")
 
 
+def _style_chain(styles: dict, style_id):
+    """`style_id` and the styles it is based on."""
+    seen = []
+    while style_id in styles and style_id not in seen:
+        seen.append(style_id)
+        base = styles[style_id].find(qn("w:basedOn"))
+        style_id = base.get(qn("w:val")) if base is not None else None
+    return seen
+
+
+def _styles_used_by_own_pages(doc) -> set:
+    """Style ids (with their parents) the author's own front matter is written in."""
+    try:
+        held = own_pages_elements(doc)
+        if not held:
+            return set()
+        styles = {s.get(qn("w:styleId")): s for s in doc.styles.element.findall(qn("w:style"))}
+        used = set()
+        for el in held:
+            for p_style in el.iter(qn("w:pStyle")):
+                used.update(_style_chain(styles, p_style.get(qn("w:val"))))
+        return used
+    except Exception as exc:
+        print(f"[document_lists] own-page style lookup skipped: {exc}")
+        return set()
+
+
+def suppress_spared_style_numbering(doc) -> int:
+    """
+    Heading / Title styles the author's front matter uses keep their numbering
+    definition; switch it off on each PROCESSED paragraph instead (numId 0).
+    Call after the formatting passes. No-op without an own cover.
+    """
+    spared = _styles_used_by_own_pages(doc)
+    if not spared:
+        return 0
+    styles = {s.get(qn("w:styleId")): s for s in doc.styles.element.findall(qn("w:style"))}
+    skipped = skipped_elements(doc)
+    changed = 0
+    for para in doc.paragraphs:
+        p = para._element
+        if p in skipped:
+            continue
+        p_style = p.find(f"{qn('w:pPr')}/{qn('w:pStyle')}")
+        if p_style is None or p.find(f"{qn('w:pPr')}/{qn('w:numPr')}") is not None:
+            continue
+        numbered = any(
+            sid in spared
+            and styles[sid].find(f"{qn('w:pPr')}/{qn('w:numPr')}") is not None
+            and re.match(r"(heading|title)", sid, re.I)
+            for sid in _style_chain(styles, p_style.get(qn("w:val")))
+        )
+        if not numbered:
+            continue
+        num_pr = p.find(qn("w:pPr")).get_or_add_numPr()
+        num_pr.get_or_add_numId().val = 0
+        changed += 1
+    return changed
+
+
 def clear_numbering_from_heading_styles(doc) -> int:
     """
     Remove auto-numbering (w:numPr) from Heading / Title style definitions.
@@ -239,7 +300,10 @@ def clear_numbering_from_heading_styles(doc) -> int:
     except Exception:
         return 0
 
+    spared = _styles_used_by_own_pages(doc)
     for style in styles_root.findall(qn("w:style")):
+        if style.get(qn("w:styleId")) in spared:
+            continue
         style_id = (style.get(qn("w:styleId")) or "").lower()
         name_el = style.find(qn("w:name"))
         name = ((name_el.get(qn("w:val")) if name_el is not None else "") or "").lower()
@@ -305,13 +369,14 @@ def strip_accidental_body_outline_numbering(doc) -> Dict[str, int]:
 
     stats = {"numpr_removed": 0, "text_prefixes_stripped": 0, "false_headings_demoted": 0}
     body_start = find_formatify_body_start_element(doc)
+    held = set(own_pages_elements(doc))
 
     for para in list(doc.paragraphs):
         if _paragraph_in_generated_list(para):
             continue
 
         text = (para.text or "").strip()
-        if not text:
+        if not text or para._element in held:
             continue
 
         is_meta = _is_meta_list_heading(text)
@@ -801,10 +866,11 @@ def sanitize_document_headings_for_lists(
     """
     stats = {"meta_styled": 0, "demoted": 0}
     body_start = find_formatify_body_start_element(doc)
+    held = set(own_pages_elements(doc))
 
     for para in doc.paragraphs:
         text = para.text.strip()
-        if not text:
+        if not text or para._element in held:
             continue
 
         raw = text
@@ -847,6 +913,8 @@ def strip_frontmatter_figure_captions(doc) -> int:
     """
     body_start = find_formatify_body_start_element(doc)
     removed = 0
+    if _has_own_cover(doc):
+        return removed  # never delete anything from the author's own front matter
     for para in list(doc.paragraphs):
         if not _paragraph_is_before_body_start(doc, para, body_start):
             continue
@@ -1282,6 +1350,89 @@ def find_formatify_body_start_element(doc) -> Optional[OxmlElement]:
     return None
 
 
+def _bookmarked(el, prefix: str) -> bool:
+    return any((b.get(qn("w:name")) or "").startswith(prefix) for b in el.iter(qn("w:bookmarkStart")))
+
+
+def _generated_list_elements(doc) -> list:
+    """Lists we inserted before content_start: from their tag up to the body start."""
+    children = list(doc.element.body)
+    start = next((i for i, el in enumerate(children) if _bookmarked(el, "_FormatifyGenLists")), None)
+    anchor = find_formatify_body_start_element(doc)
+    if start is None or anchor not in children:
+        return []
+    return children[start: children.index(anchor)]
+
+
+def own_pages_elements(doc) -> list:
+    """
+    Body elements that are the author's OWN front matter: everything before
+    content_start (except lists we generated there), plus their declaration /
+    acknowledgement / contents lists after it. Empty without an own cover.
+    """
+    if not _has_own_cover(doc):
+        return []
+    body_start = find_formatify_body_start_element(doc)
+    children = list(doc.element.body)
+    if body_start not in children:
+        return []
+    start = children.index(body_start)
+    held = children[:start]
+    for position, el in enumerate(held):
+        if _bookmarked(el, "_FormatifyGenLists"):
+            held = held[:position]
+            break
+    inside = False
+    for el in children[start:]:
+        inside = inside or _bookmarked(el, "_FormatifyKeepStart")
+        if inside:
+            held.append(el)
+        if _bookmarked(el, "_FormatifyKeepEnd"):
+            inside = False
+    return held
+
+
+def skipped_elements(doc) -> set:
+    """Everything formatting and checks leave alone: own front matter + generated lists."""
+    return set(own_pages_elements(doc)) | set(_generated_list_elements(doc))
+
+
+@contextmanager
+def _own_pages_detached(doc):
+    """Hide the author's own front matter while a step runs, then put it back."""
+    body = doc.element.body
+    held = own_pages_elements(doc)
+    runs: list = []
+    for el in held:
+        if runs and runs[-1][-1].getnext() is el:
+            runs[-1].append(el)
+        else:
+            runs.append([el])
+    anchor = _lists_anchor_element(doc) if held else None
+    places = [(run, body.index(run[0]) == 0, run[0].getprevious(), run[-1].getnext()) for run in runs]
+    for el in held:
+        body.remove(el)
+    try:
+        yield
+    finally:
+        for run, at_top, before, after in places:
+            if at_top:
+                for position, el in enumerate(run):
+                    body.insert(position, el)
+            # lists generated meanwhile go AFTER the author's part, next to content_start
+            elif after is not None and after.getparent() is body and (
+                after is not anchor or before is None or before.getparent() is not body
+            ):
+                for el in run:
+                    after.addprevious(el)
+            elif before is not None and before.getparent() is body:
+                for el in reversed(run):
+                    before.addnext(el)
+            else:
+                for el in run:
+                    body.append(el)
+
+
 def ensure_formatify_body_start_bookmark(doc, *, bookmark_id: Optional[int] = None) -> OxmlElement:
     """
     Ensure the first body child carries FORMATIFY_BODY_START_BOOKMARK.
@@ -1379,6 +1530,8 @@ def _element_is_before_body_start(doc, element: OxmlElement) -> bool:
     body_start = find_formatify_body_start_element(doc)
     if body_start is None or element is None:
         return False
+    if _has_own_cover(doc) and element in skipped_elements(doc):
+        return True
     try:
         return _body_index(doc, element) < _body_index(doc, body_start)
     except ValueError:
@@ -1882,6 +2035,8 @@ def _paragraph_is_before_body_start(doc, para, body_start: Optional[OxmlElement]
     """True when paragraph belongs to cover/info region (before body-start bookmark)."""
     if body_start is None:
         return False
+    if _has_own_cover(doc) and para._element in skipped_elements(doc):
+        return True
     try:
         return _body_index(doc, para._element) < _body_index(doc, body_start)
     except ValueError:
@@ -2477,6 +2632,12 @@ def insert_lof_field(
     return heading_para
 
 def apply_toc_heading_styles(doc, formatting_rules: Optional[Dict[str, Any]] = None) -> int:
+    """Style the list titles, never the ones in the author's own front matter."""
+    with _own_pages_detached(doc):
+        return _apply_toc_heading_styles(doc, formatting_rules)
+
+
+def _apply_toc_heading_styles(doc, formatting_rules: Optional[Dict[str, Any]] = None) -> int:
     """Style front-matter list headings without adding them to the TOC outline."""
     stats = sanitize_document_headings_for_lists(doc, formatting_rules)
     return stats.get("meta_styled", 0)
@@ -2775,6 +2936,11 @@ def _remove_meta_list_heading_paragraphs(doc, heading_re: re.Pattern) -> int:
 
 
 def _collapse_consecutive_page_breaks(doc) -> int:
+    with _own_pages_detached(doc):
+        return _collapse_page_breaks(doc)
+
+
+def _collapse_page_breaks(doc) -> int:
     """Remove duplicate page-break-only paragraphs that would create blank pages."""
     removed = 0
     prev_was_page_break = False
@@ -2814,6 +2980,12 @@ def _paragraph_is_visually_empty(p_el: OxmlElement) -> bool:
 
 
 def remove_blank_interstitial_pages(doc) -> Dict[str, int]:
+    """Blank-page cleanup that never edits the author's own cover / info pages."""
+    with _own_pages_detached(doc):
+        return _remove_blank_interstitial_pages(doc)
+
+
+def _remove_blank_interstitial_pages(doc) -> Dict[str, int]:
     """
     Remove empty pages between content blocks in a DOCX.
 
@@ -3174,6 +3346,14 @@ def refresh_list_of_figures(file_path: str) -> Dict[str, Any]:
     from docx import Document
 
     doc = Document(file_path)
+    own_cover = _has_own_cover(doc)
+    with keeping_own_front_matter(doc):  # only ever rebuilds a list we generated
+        outcome = _refresh_lof(doc, own_cover=own_cover)
+    doc.save(file_path)
+    return outcome
+
+
+def _refresh_lof(doc, *, own_cover: bool) -> Dict[str, Any]:
     has_lof = _find_section_heading_paragraph(doc, _LOF_HEADING_RE) is not None or any(
         _paragraph_has_field(p._element, LOF_FIELD_RE) for p in doc.paragraphs
     )
@@ -3184,11 +3364,111 @@ def refresh_list_of_figures(file_path: str) -> Dict[str, Any]:
         _remove_lof_field_block(doc)
         heading = _find_section_heading_paragraph(doc, _LOF_HEADING_RE)
         insert_lof_field(doc, heading_para=heading, entries=entries)
-        normalize_bookmarks(doc)
+        if not own_cover:
+            normalize_bookmarks(doc)
         validate_and_repair_list_anchors(doc)
         rebuilt = True
-    doc.save(file_path)
     return {"lof_rebuilt": rebuilt, "figure_count": len(entries)}
+
+
+def _has_own_cover(doc) -> bool:
+    return any(
+        bm.get(qn("w:name")) == "_FormatifyOwnCover"
+        for bm in doc.element.body.iter(qn("w:bookmarkStart"))
+    )
+
+
+def _remove_generated_lists(doc) -> None:
+    """Drop the lists we inserted earlier (own-cover documents) before rebuilding."""
+    for el in _generated_list_elements(doc):
+        if not _bookmarked(el, "_FormatifyKeep"):
+            doc.element.body.remove(el)
+
+
+def _renumber_clashing_bookmarks(doc, kept: list) -> None:
+    """Ids allocated while the author's pages were detached must not repeat theirs."""
+    taken = {b.get(qn("w:id")) for el in kept for b in el.iter(qn("w:bookmarkStart"))}
+    next_id = _alloc_bookmark_id(doc)
+    for child in list(doc.element.body):
+        if child in kept:
+            continue
+        ends = list(child.iter(qn("w:bookmarkEnd")))
+        for start in list(child.iter(qn("w:bookmarkStart"))):
+            old = start.get(qn("w:id"))
+            if old not in taken:
+                continue
+            for end in ends:
+                if end.get(qn("w:id")) == old:
+                    end.set(qn("w:id"), str(next_id))
+            start.set(qn("w:id"), str(next_id))
+            next_id += 1
+
+
+def _place_generated_lists(doc, untouched: set, previous: set) -> None:
+    """
+    Tag the lists now sitting directly before content_start and give them one
+    page break on each side. `untouched` = body elements from before the step,
+    `previous` = lists generated by an earlier step.
+    """
+    from frontmatter.own_pages import _ends_page, _page_break_before
+
+    anchor = _lists_anchor_element(doc)
+    added: list = []
+    el = anchor.getprevious() if anchor is not None else None
+    while el is not None and el.tag == qn("w:p") and (el not in untouched or el in previous):
+        text = _paragraph_plain_text(el).strip()
+        if not (
+            not text
+            or _is_meta_list_heading(text)
+            or _is_generated_list_entry_paragraph(el)
+            or _paragraph_has_word_field_marks(el)
+        ):
+            break
+        added.insert(0, el)
+        el = el.getprevious()
+
+    if not any(_paragraph_plain_text(e).strip() for e in added):
+        for e in added:
+            doc.element.body.remove(e)
+        return
+    above = added[0].getprevious()
+    while added and above is not None and _ends_page(above) and _is_page_break_only_paragraph(added[0]):
+        doc.element.body.remove(added.pop(0))
+    if _page_break_before(anchor):
+        while added and _is_page_break_only_paragraph(added[-1]):
+            doc.element.body.remove(added.pop())
+    for e in added:
+        for start in list(e.iter(qn("w:bookmarkStart"))):
+            if start.get(qn("w:name")) == "_FormatifyGenLists":
+                _remove_bookmark_element_pair(e, start)
+    first = Paragraph(added[0], doc._body)
+    above = added[0].getprevious()
+    if above is not None and not _ends_page(above) and not _is_page_break_only_paragraph(added[0]):
+        first.paragraph_format.page_break_before = True
+    _ensure_bookmark_on_paragraph(first, "_FormatifyGenLists", _alloc_bookmark_id(doc))
+
+
+@contextmanager
+def keeping_own_front_matter(doc):
+    """
+    Wrap any step that builds a TOC / list. For a document with its own cover the
+    author's front matter is detached meanwhile (never edited or moved) and what
+    the step inserted lands directly before content_start. Yields the list kinds the
+    author already has, which the caller must not add again. Otherwise a no-op.
+    """
+    if not _has_own_cover(doc):
+        yield set()
+        return
+    from frontmatter.own_pages import own_list_kinds
+
+    existing = own_list_kinds(doc)
+    kept = own_pages_elements(doc)
+    untouched = set(doc.element.body)
+    previous = set(_generated_list_elements(doc))
+    with _own_pages_detached(doc):
+        yield existing
+    _renumber_clashing_bookmarks(doc, kept)
+    _place_generated_lists(doc, untouched, previous)
 
 
 def generate_document_lists(
@@ -3207,12 +3487,58 @@ def generate_document_lists(
     """
     Full pipeline: heading styles → captions → TOC / LOT / LOF fields.
     Mutates and saves the document at file_path.
+
+    Document with its own cover: the author's front matter is detached while this
+    runs, so it is never edited or moved; a list the author already has is not
+    added again, and new lists land directly before content_start.
     """
     from docx import Document
 
     doc = Document(file_path)
-    # GC stale/malformed managed bookmarks before rebuilding lists
-    result_norm_start = normalize_bookmarks(doc)
+    options = dict(
+        formatting_rules=formatting_rules, required_sections=required_sections,
+        toc_levels=toc_levels, ensure_styles=ensure_styles,
+        ensure_captions=ensure_captions, skip_table_numbering=skip_table_numbering,
+    )
+    wanted = {"toc": include_toc, "lot": include_lot, "lof": include_lof}
+    own_cover = _has_own_cover(doc)
+    styles_cleared = 0
+    if own_cover:
+        _remove_generated_lists(doc)  # rebuilt from scratch below
+        styles_cleared = clear_numbering_from_heading_styles(doc)
+    with keeping_own_front_matter(doc) as existing:
+        include = {f"include_{kind}": value and kind not in existing for kind, value in wanted.items()}
+        result = _build_document_lists(doc, own_cover=own_cover, **include, **options)
+    if own_cover:
+        suppress_spared_style_numbering(doc)
+        result["heading_style_numbering_cleared"] = styles_cleared
+        result["kept_own_lists"] = sorted(existing)
+        print(f"[document_lists] own front matter kept; existing lists={sorted(existing)}, "
+              f"added={[k for k in wanted if result.get(k + '_added')]}")
+
+    doc.save(file_path)
+    result.update(analyze_document_lists(doc))
+    return result
+
+
+def _build_document_lists(
+    doc,
+    *,
+    own_cover: bool,
+    formatting_rules: Optional[Dict[str, Any]],
+    required_sections: Optional[List[Any]],
+    include_toc: bool,
+    include_lot: bool,
+    include_lof: bool,
+    toc_levels: str,
+    ensure_styles: bool,
+    ensure_captions: bool,
+    skip_table_numbering: bool,
+) -> Dict[str, Any]:
+    # GC stale/malformed managed bookmarks before rebuilding lists. Skipped with own
+    # front matter: its TOC links to bookmarks that are not visible from here.
+    no_gc = {"removed": 0, "repaired": 0}
+    result_norm_start = no_gc if own_cover else normalize_bookmarks(doc)
     result: Dict[str, Any] = {
         "headings_styled": 0,
         "table_captions_added": 0,
@@ -3226,7 +3552,7 @@ def generate_document_lists(
 
 
     # Disable template outline auto-numbering on Heading styles (causes 5./6./7. leaks)
-    result["heading_style_numbering_cleared"] = clear_numbering_from_heading_styles(doc)
+    result["heading_style_numbering_cleared"] = 0 if own_cover else clear_numbering_from_heading_styles(doc)
 
     if ensure_styles and formatting_rules:
         heading_cleanup = sanitize_document_headings_for_lists(doc, formatting_rules)
@@ -3290,7 +3616,8 @@ def generate_document_lists(
             if upgrade_plain_caption_to_seq(para):
                 result["figure_captions_upgraded"] += 1
 
-    ensure_update_fields_on_open(doc)
+    if not own_cover or include_toc or include_lot or include_lof:
+        ensure_update_fields_on_open(doc)
 
     # Keep TOC/lists after cover+info when Formatify frontmatter is present
     try:
@@ -3371,9 +3698,6 @@ def generate_document_lists(
 
     # GC stale/malformed managed bookmarks after lists are rebuilt, then
     # verify every PAGEREF/anchor target still resolves.
-    result["bookmarks_normalized_end"] = normalize_bookmarks(doc)
+    result["bookmarks_normalized_end"] = no_gc if own_cover else normalize_bookmarks(doc)
     result["anchor_repair"] = validate_and_repair_list_anchors(doc)
-
-    doc.save(file_path)
-    result.update(analyze_document_lists(doc))
     return result

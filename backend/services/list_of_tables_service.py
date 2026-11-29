@@ -10,6 +10,7 @@ from docx_tools.docx_fields import (
     _LOT_HEADING_RE,
     _element_is_before_body_start,
     _find_section_heading_paragraph,
+    keeping_own_front_matter,
     _remove_lot_field_block,
     analyze_document_lists,
     arrange_front_matter_lists,
@@ -23,6 +24,18 @@ from services.table_config import format_table_caption_label, get_table_format_c
 
 
 def regenerate_list_of_tables(
+    doc,
+    assignments: List[Dict[str, Any]],
+    formatting_rules: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
+    """Rebuild the list; a document's own front matter is never edited or moved."""
+    with keeping_own_front_matter(doc) as existing:
+        if "lot" in existing:
+            return {"lot_added": False, "skipped": True, "reason": "document has its own list"}
+        return _regenerate_lot(doc, assignments, formatting_rules)
+
+
+def _regenerate_lot(
     doc,
     assignments: List[Dict[str, Any]],
     formatting_rules: Dict[str, Any] | None = None,

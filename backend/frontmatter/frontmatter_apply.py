@@ -19,6 +19,7 @@ from frontmatter.frontmatter_generator import (
     generate_frontmatter_docx,
     refresh_leading_cover_from_template,
     render_cover_page,
+    render_info_page,
     resolve_ask_fields_in_docx_path,
     scaffold_templates,
 )
@@ -135,6 +136,18 @@ def ensure_frontmatter_pages(document_id: int, docx_path: str) -> Dict[str, Any]
     if not str(docx_path).lower().endswith(".docx"):
         status["reason"] = "not a docx"
         return status
+
+    # The document brought its own cover: keep it, never refresh or reorder it.
+    try:
+        from docx import Document
+        from frontmatter.own_pages import read_marker
+
+        own = read_marker(Document(docx_path))
+    except Exception as exc:
+        print(f"[frontmatter_apply] WARNING: own-page check failed, using old behaviour: {exc!r}")
+        own = None
+    if own is not None and own.own_cover:
+        return _keep_own_pages(document_id, docx_path, own, status)
 
     marker = _marker_path(document_id)
     already_marked = os.path.exists(marker)
@@ -302,6 +315,46 @@ def ensure_frontmatter_pages(document_id: int, docx_path: str) -> Dict[str, Any]
         f"cover={status.get('generated_cover')} info={status.get('generated_info')} "
         f"order={status.get('order_fix')}"
     )
+    return status
+
+
+def _keep_own_pages(document_id: int, docx_path: str, own: Any, status: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Own cover: generate nothing (no cover, no info page), no refresh, no
+    reordering, no ASK handling. Only keep the working / export copies in step.
+    """
+    try:
+        if not own.own_info:
+            print(f"[frontmatter_apply] doc={document_id} info page not present, not generated")
+
+        working = _working_copy_path(document_id)
+        export_path = _export_copy_path(document_id)
+        os.makedirs(os.path.dirname(working), exist_ok=True)
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        with open(docx_path, "rb") as f:
+            data = f.read()
+        if os.path.abspath(docx_path) != os.path.abspath(working):
+            with open(working, "wb") as f:
+                f.write(data)
+        with open(export_path, "wb") as f:
+            f.write(data)
+
+        # Tell the UI there is nothing to generate.
+        refreshed, _ = detect_frontmatter_heuristic(docx_path)
+        refreshed.cover_page_present = True
+        refreshed.info_page_present = True
+        _save_detection(document_id, refreshed, extra={
+            "auto_applied": True, "own_cover": True, "own_info": own.own_info,
+            "applied_cover": False, "applied_info": False,
+        })
+        _write_marker(document_id, {"applied": True, "generated_cover": False,
+                                    "generated_info": False})
+        status["reason"] = "kept the document's own cover"
+    except Exception as exc:
+        print(f"[frontmatter_apply] own-page handling failed (non-fatal): {exc}")
+        status["reason"] = f"own-page handling failed: {exc}"
+    print(f"[frontmatter_apply] doc={document_id} own_cover=True own_info={own.own_info} "
+          f"generated nothing")
     return status
 
 

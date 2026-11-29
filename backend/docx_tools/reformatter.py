@@ -582,6 +582,15 @@ def _usable_page_height_inches(doc) -> float:
         return 9.0
 
 
+def _own_pages_elements(doc) -> set:
+    """Body elements of the author's own cover / info pages (empty set otherwise)."""
+    try:
+        from docx_tools.docx_fields import own_pages_elements
+        return set(own_pages_elements(doc))
+    except Exception:
+        return set()
+
+
 def _limit_oversized_images(doc, body_start=None) -> int:
     """
     Scale down any inline image taller than _MAX_IMAGE_HEIGHT_RATIO of the
@@ -594,6 +603,9 @@ def _limit_oversized_images(doc, body_start=None) -> int:
         shapes = list(doc.inline_shapes)
     except Exception:
         return 0
+    own = _own_pages_elements(doc)
+    if own:  # never resize logos on the author's own cover / info pages
+        shapes = [s for s in shapes if not any(a in own for a in s._inline.iterancestors())]
 
     for shape in shapes:
         try:
@@ -768,7 +780,10 @@ def _apply_pagination_rules(doc, body_start=None) -> None:
                 _set_keep(para, with_next=False)
 
     # Tables: rows must not split, header repeats, captions stay attached.
+    own = _own_pages_elements(doc)
     for tbl in doc.tables:
+        if tbl._tbl in own:
+            continue
         try:
             _make_table_pagination_safe(tbl)
         except Exception as exc:
@@ -927,6 +942,14 @@ def _reformat_docx(
     section_map = _parse_section_map(required_sections or [])
     doc = Document(output_path)
 
+    # The author's own cover / info pages are bookmarked so they are never restyled
+    own_pages = False
+    try:
+        from frontmatter.own_pages import mark_own_pages
+        own_pages = mark_own_pages(doc).own_cover
+    except Exception as exc:
+        print(f"[reformatter] own-page check skipped: {exc}")
+
     # Cover / info pages (before Formatify body bookmark) must stay as uploaded
     body_start = None
     try:
@@ -1010,6 +1033,19 @@ def _reformat_docx(
     margins = styles["margins"]
     if body_start is None:
         for section in doc.sections:
+            section.top_margin = Inches(margins["top"])
+            section.bottom_margin = Inches(margins["bottom"])
+            section.left_margin = Inches(margins["left"])
+            section.right_margin = Inches(margins["right"])
+    elif own_pages:
+        # Only sections that start after the author's own pages (none if they share it)
+        sect = _w_tag("pPr") + "/" + _w_tag("sectPr")
+        children = list(doc.element.body)
+        before = children[: children.index(body_start)]
+        first = sum(1 for el in before if el.find(sect) is not None)
+        if not before or before[-1].find(sect) is None:
+            first += 1
+        for section in list(doc.sections)[first:]:
             section.top_margin = Inches(margins["top"])
             section.bottom_margin = Inches(margins["bottom"])
             section.left_margin = Inches(margins["left"])
@@ -1168,6 +1204,10 @@ def _reformat_docx(
         _apply_pagination_rules(doc, body_start)
     except Exception as exc:
         print(f"[reformatter] pagination rules skipped (non-fatal): {exc}")
+
+    if own_pages:
+        from docx_tools.docx_fields import suppress_spared_style_numbering
+        suppress_spared_style_numbering(doc)
 
     doc.save(output_path)
     return output_path

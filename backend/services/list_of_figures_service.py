@@ -9,7 +9,10 @@ from typing import Any, Dict, List, Optional
 from docx_tools.docx_fields import (
     _LOF_HEADING_RE,
     _find_section_heading_paragraph,
+    keeping_own_front_matter,
     _get_max_bookmark_id,
+    _has_own_cover,
+    arrange_front_matter_lists,
     _ensure_bookmark_on_paragraph,
     _remove_lof_field_block,
     ensure_update_fields_on_open,
@@ -24,6 +27,21 @@ from services.image_config import get_image_format_config
 
 
 def regenerate_list_of_figures(
+    doc,
+    assignments: List[Dict[str, Any]],
+    formatting_rules: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
+    """Rebuild the list; a document's own front matter is never edited or moved."""
+    with keeping_own_front_matter(doc) as existing:
+        if "lof" in existing:
+            return {"lof_added": False, "skipped": True, "reason": "document has its own list"}
+        result = _regenerate_lof(doc, assignments, formatting_rules)
+        if result.get("lof_added") and _has_own_cover(doc):
+            arrange_front_matter_lists(doc)  # keep TOC, figures, tables order
+        return result
+
+
+def _regenerate_lof(
     doc,
     assignments: List[Dict[str, Any]],
     formatting_rules: Dict[str, Any] | None = None,

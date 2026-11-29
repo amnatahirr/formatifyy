@@ -19,6 +19,7 @@ from database import get_db
 from frontmatter.frontmatter_data import build_frontmatter_context
 from frontmatter.frontmatter_detector import detect_frontmatter
 from frontmatter.frontmatter_generator import generate_frontmatter_docx, scaffold_templates
+from frontmatter.own_pages import resolve_own_pages
 from models import DetectionResult, FrontmatterGenerateRequest
 
 router = APIRouter(prefix="/api/documents", tags=["Frontmatter"])
@@ -199,6 +200,14 @@ async def generate_frontmatter(
         if payload.generate_info is not None
         else (not detection.info_page_present)
     )
+
+    # A document with its own cover keeps its pages: nothing is generated.
+    own = resolve_own_pages(docx_path)
+    if own.own_cover:
+        insert_cover = False
+        insert_info = False
+        if not own.own_info:
+            print(f"[frontmatter] doc={document_id} info page not present, not generated")
 
     if not insert_cover and not insert_info:
         return {

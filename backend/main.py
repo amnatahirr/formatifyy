@@ -858,8 +858,8 @@ async def _run_analysis(
     # Skip cover / info / TOC / LOF / LOT (list of images) pages for scoring.
     # Reformat still uses the original file path below — front-matter untouched.
     try:
-        from docx_tools.review_blocks import strip_frontmatter_from_document
-        doc_model = strip_frontmatter_from_document(doc_model)
+        from frontmatter.own_pages import body_for_analysis
+        doc_model = body_for_analysis(doc_model, saved_path, doc_id=job_id)
     except Exception as exc:
         print(f"[analysis] frontmatter skip failed (non-fatal): {exc}")
 
@@ -1601,11 +1601,13 @@ def _detect_missing_bullet_issues(docx_path: str) -> list:
 
         docx = DocxDoc(docx_path)
         fm_texts = frontmatter_text_set(docx_path)
+        from frontmatter.own_pages import skipped_paragraph_indices
+        skipped = skipped_paragraph_indices(docx)  # empty unless own cover
 
         blocks = []
         for idx, p in enumerate(docx.paragraphs):
             text = p.text.strip()
-            if not text:
+            if not text or idx in skipped:
                 continue
             # Do not flag cover / TOC / list-of-* pages as missing bullets
             if text in fm_texts:
@@ -2112,8 +2114,8 @@ async def _run_analysis_freeform(
         raise HTTPException(status_code=400, detail=f"Failed to parse document: {exc}")
 
     try:
-        from docx_tools.review_blocks import strip_frontmatter_from_document
-        doc_model = strip_frontmatter_from_document(doc_model)
+        from frontmatter.own_pages import body_for_analysis
+        doc_model = body_for_analysis(doc_model, saved_path, doc_id=job_id)
     except Exception as exc:
         print(f"[analysis-freeform] frontmatter skip failed (non-fatal): {exc}")
 
@@ -2485,8 +2487,8 @@ async def analyze_document_endpoint(document_id: int, user_id: int = Query(...))
     template_heading_matches: List[Dict[str, Any]] = []
     if doc_model and tmpl:
         try:
-            from docx_tools.review_blocks import strip_frontmatter_from_document
-            heading_doc = strip_frontmatter_from_document(doc_model)
+            from frontmatter.own_pages import body_for_analysis
+            heading_doc = body_for_analysis(doc_model, file_path)
             decisions = _load_heading_decisions(document_id)
             # User-chosen levels, re-mapped onto the (possibly rebuilt) working copy
             user_levels: Dict[str, int] = {}
@@ -4205,16 +4207,20 @@ def _strip_bullets_from_headings(docx_path: str) -> int:
 
     docx = DocxDoc(docx_path)
     cleaned = 0
-    for p in docx.paragraphs:
+    from frontmatter.own_pages import skipped_paragraph_indices
+    skipped = skipped_paragraph_indices(docx)  # empty unless own cover
+    for idx, p in enumerate(docx.paragraphs):
         text = (p.text or "").strip()
-        if not text:
+        if not text or idx in skipped:
             continue
         style_name = (p.style.name or "") if p.style is not None else ""
         if not is_heading_paragraph(text, style_name) and "heading" not in style_name.lower():
             continue
         pPr = p._element.get_or_add_pPr()
         numPr = pPr.find(qn("w:numPr"))
-        if numPr is not None:
+        num_id = numPr.find(qn("w:numId")) if numPr is not None else None
+        # numId 0 means "numbering off" (own-cover documents); keep it
+        if numPr is not None and not (skipped and num_id is not None and num_id.get(qn("w:val")) == "0"):
             pPr.remove(numPr)
             cleaned += 1
         # Drop visible bullet glyphs

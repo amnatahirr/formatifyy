@@ -201,9 +201,12 @@ def collect_candidate_headings(docx_path: str) -> List[Dict[str, Any]]:
 
     doc = Document(docx_path)
     out: List[Dict[str, Any]] = []
+    from frontmatter.own_pages import list_entry_paragraphs, skipped_paragraph_indices
+    skipped = skipped_paragraph_indices(doc)  # empty unless own cover
+    contents = list_entry_paragraphs(doc.element.body) if skipped else set()
     for idx, p in enumerate(doc.paragraphs):
         text = (p.text or "").strip()
-        if not text or len(text) > 120:
+        if not text or len(text) > 120 or (idx in skipped and p._element in contents):
             continue
         style = (p.style.name if p.style is not None else "") or ""
         sl = style.lower()
@@ -215,7 +218,8 @@ def collect_candidate_headings(docx_path: str) -> List[Dict[str, Any]]:
         if styled:
             m = re.search(r"(\d+)", sl)
             level = int(m.group(1)) if m else 1
-            out.append({"index": idx, "text": text, "level": level, "styled": True})
+            out.append({"index": idx, "text": text, "level": level, "styled": True,
+                        "own": idx in skipped})
             continue
 
         # Unstyled: only accept short lines that look like headings.
@@ -229,7 +233,8 @@ def collect_candidate_headings(docx_path: str) -> List[Dict[str, Any]]:
         runs = [r for r in p.runs if r.text.strip()]
         bold = bool(runs) and all(bool(r.bold) for r in runs)
         if numbered or shouty or bold:
-            out.append({"index": idx, "text": text, "level": 1, "styled": False})
+            out.append({"index": idx, "text": text, "level": 1, "styled": False,
+                        "own": idx in skipped})
     return out
 
 
@@ -251,7 +256,7 @@ def detect_missing_sections(
         "reliable": True,
         "reason": "",
         "required_count": len(required),
-        "heading_count": len(headings),
+        "heading_count": len([h for h in headings if not h["own"]]),
         "found": [],
         "missing": [],
     }
@@ -259,7 +264,7 @@ def detect_missing_sections(
         result["reliable"] = False
         result["reason"] = "Template has no required sections."
         return result
-    if len(headings) < MIN_HEADINGS_FOR_RELIABLE:
+    if result["heading_count"] < MIN_HEADINGS_FOR_RELIABLE:
         result["reliable"] = False
         result["reason"] = (
             "Too few headings detected in the document to judge missing sections. "
@@ -299,7 +304,8 @@ def detect_missing_sections(
         # insert before the next (in template order) section that does exist
         insert_before = None
         for rj in range(ri + 1, len(required)):
-            if rj in assigned:
+            # never insert into the author's own front matter
+            if rj in assigned and not headings[assigned[rj]]["own"]:
                 insert_before = headings[assigned[rj]]["index"]
                 break
         result["missing"].append({
@@ -401,6 +407,10 @@ def insert_missing_section_by_name(
         anchor = paras[before]
         heading = anchor.insert_paragraph_before(name)
         bodies = [anchor.insert_paragraph_before(t) for t in body_texts]
+        # In front of the first body paragraph of a document with its own cover:
+        # move the start marker so the new section counts as body.
+        from frontmatter.own_pages import move_marker
+        move_marker(anchor._element, heading._element)
     else:
         heading = doc.add_paragraph(name)
         bodies = [doc.add_paragraph(t) for t in body_texts]

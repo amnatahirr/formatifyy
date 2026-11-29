@@ -57,6 +57,13 @@ def _element_has_real_image(el) -> bool:
 
 
 def _remove_floating_figure_captions(doc) -> int:
+    from docx_tools.docx_fields import _own_pages_detached
+
+    with _own_pages_detached(doc):
+        return _remove_floating_captions(doc)
+
+
+def _remove_floating_captions(doc) -> int:
     """
     Remove figure captions trapped in text boxes / floating drawings.
 
