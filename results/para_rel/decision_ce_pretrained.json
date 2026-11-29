@@ -1,0 +1,15 @@
+{
+  "model": "ce_pretrained",
+  "t_dec": 0.001,
+  "band_half_width": 0.02,
+  "band_reached_target": true,
+  "pct_to_review_val": 86.6,
+  "local_acc_val": 0.9962,
+  "val_metrics": {
+    "auc": 0.7698,
+    "macro_f1": 0.7169,
+    "acc": 0.7766,
+    "flag_precision": 0.7433,
+    "flag_recall": 0.984
+  }
+}

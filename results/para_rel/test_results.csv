@@ -1,0 +1,7 @@
+method,chapter given,auc,macro_f1,acc,flag_precision,flag_recall,recall_at_1,mrr,n_paras,threshold_at_5pct_false_flags,caught_hard,caught_easy,pct_review,local_acc
+MiniLM cosine (zero-shot),yes,0.7975,0.7353,0.7673,0.7736,0.8891,0.2853,0.4049,354,0.509,0.1722,0.2309,82.0,0.932
+MiniLM cosine (zero-shot),no,0.8247,0.7664,0.7984,0.7863,0.9315,0.3164,0.4394,354,0.513,0.219,0.3291,78.9,0.9553
+Cross-encoder pretrained (zero-shot),yes,0.7878,0.7252,0.782,0.747,0.9863,0.3192,0.4352,354,0.0,0.0654,0.1097,86.3,0.979
+Cross-encoder pretrained (zero-shot),no,0.8032,0.7498,0.7975,0.7621,0.9843,0.3531,0.475,354,0.0,0.0467,0.1224,83.8,0.9874
+Cross-encoder FINE-TUNED (ours),yes,0.9237,0.8479,0.8577,0.887,0.8858,0.4322,0.5765,354,0.04,0.4433,0.5982,15.6,0.9065
+Cross-encoder FINE-TUNED (ours),no,0.9193,0.8494,0.8589,0.8893,0.8852,0.4294,0.5798,354,0.044,0.4246,0.5485,16.4,0.9066

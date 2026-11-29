@@ -3,13 +3,22 @@ functions/para_relevance.py — Paragraph relevance checker.
 
 
 Checks whether each paragraph belongs under its current heading context.
-If a paragraph is misplaced, returns the correct heading it should be under.
+
+Two engines, chosen by PARA_REL_ENGINE (see engine.py):
+  claude (default)  asks Claude; also returns the heading it should be under.
+  local             our cross-encoder (brain/ml/para_rel); soft suggestion only,
+                    no target heading. Falls back to Claude if it cannot run.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import re
+import sys
+import threading
+from pathlib import Path
 from typing import Any, Dict, List
 
 import anthropic
@@ -18,8 +27,145 @@ from models import Batch
 
 # Import centralized model config — never hardcode the model string
 from config import ANALYSIS_MODEL
+from engine import PARA_REL_ENGINE
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_PACKAGE_DIR = _REPO_ROOT / "brain" / "ml" / "para_rel"
+_DEFAULT_MODEL_DIR = _REPO_ROOT / "brain" / "ml" / "models" / "para_rel_v1"
+_CHAPTER_RE = re.compile(r"^\s*chapter\s+(\d+|[ivx]+)\b", re.I)
+
+_local_model: Any = None
+_local_load_failed = False
+_load_lock = threading.Lock()
+# One inference at a time: the HF fast tokenizer is not safe to share between threads.
+_infer_lock = threading.Lock()
+_counts = {"skipped": 0, "needs_review": 0, "relevant": 0, "flagged": 0}
+
 
 async def check_para_relevance(
+    client: anthropic.AsyncAnthropic,
+    batch: Batch,
+) -> List[Dict[str, Any]]:
+    """Run the configured engine; any local failure falls back to Claude."""
+    if PARA_REL_ENGINE == "local":
+        try:
+            model = await asyncio.to_thread(_get_local_model)
+            if model is not None:
+                return await asyncio.to_thread(_check_local, model, batch)
+        except Exception as exc:
+            print(f"[para_relevance] WARNING: local inference failed, using Claude: {exc!r}")
+    return await _check_with_claude(client, batch)
+
+
+def _get_local_model() -> Any:
+    """Load LocalParaRelevance once. Returns None (and warns once) if it cannot load."""
+    global _local_model, _local_load_failed
+    with _load_lock:
+        if _local_model is not None or _local_load_failed:
+            return _local_model
+        try:
+            model_dir = Path(os.getenv("PARAREL_MODEL_DIR") or _DEFAULT_MODEL_DIR)
+            if not model_dir.is_absolute():
+                model_dir = _REPO_ROOT / model_dir
+            # Checked here so a missing folder is never treated as a Hugging Face model name.
+            if not (model_dir / "decision.json").is_file():
+                raise FileNotFoundError(f"no decision.json in {model_dir}")
+            # pconfig creates these folders on import, relative to the CWD (backend/) by default.
+            os.environ.setdefault("PARAREL_WORK_DIR", str(_REPO_ROOT / "brain" / "ml" / "data" / "para_rel"))
+            os.environ.setdefault("PARAREL_RESULTS_DIR", str(_REPO_ROOT / "results" / "para_rel"))
+            if str(_PACKAGE_DIR) not in sys.path:
+                sys.path.append(str(_PACKAGE_DIR))
+            from para_relevance_local import LocalParaRelevance
+
+            _local_model = LocalParaRelevance(model_dir=str(model_dir))
+            print(f"[para_relevance] local model loaded from {model_dir}")
+        except Exception as exc:
+            _local_load_failed = True
+            print(f"[para_relevance] WARNING: local model unavailable, using Claude instead: {exc!r}")
+        return _local_model
+
+
+def _chapters_by_paragraph(batch: Batch) -> Dict[str, str]:
+    """
+    paragraph_id -> chapter title, from the headings visible in this batch and its
+    context page. "" when no chapter heading is visible (the model allows that).
+    """
+    paragraphs = list(batch.context_paragraphs) + list(batch.paragraphs)
+    # "Heading 1" means "chapter" only if deeper levels exist (PDFs mark every heading as 1).
+    has_levels = any(p.style.startswith("Heading") and p.style != "Heading 1" for p in paragraphs)
+    chapter, out = "", {}
+    for p in paragraphs:
+        text = p.text.strip()
+        if p.style.startswith("Heading") and (
+            _CHAPTER_RE.match(text) or (has_levels and p.style == "Heading 1")
+        ):
+            chapter = text
+        out[p.paragraph_id] = chapter
+    return out
+
+
+def _check_local(model: Any, batch: Batch) -> List[Dict[str, Any]]:
+    """Blocking; call through asyncio.to_thread."""
+    paragraphs = [
+        p for p in batch.paragraphs
+        if p.heading_context and p.style == "Normal" and p.text.strip()
+    ]
+    if not paragraphs:
+        return []
+
+    chapters = _chapters_by_paragraph(batch)
+    items = [
+        {
+            "paragraph": p.text,
+            "heading": p.heading_context,
+            "chapter": chapters.get(p.paragraph_id, ""),
+        }
+        for p in paragraphs
+    ]
+
+    result: List[Dict[str, Any]] = []
+    with _infer_lock:
+        scores = model.score_many(items)
+        for p, s in zip(paragraphs, scores):
+            if s["skipped"]:
+                _counts["skipped"] += 1
+            elif s["needs_review"]:
+                _counts["needs_review"] += 1
+            elif s["relevant"]:
+                _counts["relevant"] += 1
+            else:
+                _counts["flagged"] += 1
+                result.append(_local_issue(p, s))
+        print(
+            "[para_relevance] local running totals: "
+            + " ".join(f"{k}={v}" for k, v in _counts.items())
+        )
+    return result
+
+
+def _local_issue(p: Any, score: Dict[str, Any]) -> Dict[str, Any]:
+    """Same keys as the Claude issues. Worded softly: flag precision is about 0.76."""
+    reason = f"This paragraph may not belong under its heading \"{p.heading_context}\"."
+    return {
+        "function": "para_relevance",
+        "type": "misplaced_paragraph",
+        "severity": "minor",
+        "paragraph_id": p.paragraph_id,
+        "image_id": "",
+        "page": p.page_number,
+        "reason": reason,
+        "suggestion": "Please check whether it fits this section, or would read better elsewhere.",
+        "explanation": reason,
+        "original": "",
+        "current_heading": p.heading_context,
+        "content_belongs_to": "",  # the local model does not suggest a target heading
+        "text_preview": p.text[:120],
+        "verdict": "misplaced",
+        "confidence": round(float(score["confidence"]), 4),
+    }
+
+
+async def _check_with_claude(
     client: anthropic.AsyncAnthropic,
     batch: Batch,
 ) -> List[Dict[str, Any]]:

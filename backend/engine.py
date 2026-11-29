@@ -8,8 +8,9 @@ engine.py — one switch for every check: our own local models or the Claude API
 Every result has the same small shape:
     {"label": ..., "confidence": 0.0-1.0 or None, "used_fallback": True/False}
 
-Only detect_headings() is wired so far. The other checks are placeholders that
-still call the old Claude/API code, so the project keeps working.
+detect_headings() is wired here; paragraph relevance is switched inside
+functions/para_relevance.py. The other checks still call the old Claude/API
+code, so the project keeps working.
 """
 
 from __future__ import annotations
@@ -27,6 +28,15 @@ if ENGINE not in ("api", "local"):
 # Which local heading model: "v3" = text+context (works on unformatted input),
 # "v2" = font size / bold / style (needs a formatted document).
 HEADINGS_LOCAL_VERSION = os.getenv("HEADINGS_LOCAL_VERSION", "v3").strip().lower()
+
+# Paragraph relevance: "local" (brain/ml/para_rel) or "claude". Overrides ENGINE
+# for this one check; when unset it follows ENGINE (api -> claude).
+PARA_REL_ENGINE = os.getenv("PARA_REL_ENGINE", "").strip().lower() or (
+    "local" if ENGINE == "local" else "claude"
+)
+if PARA_REL_ENGINE not in ("local", "claude"):
+    print(f"[engine] Unknown PARA_REL_ENGINE={PARA_REL_ENGINE!r}, using 'claude'")
+    PARA_REL_ENGINE = "claude"
 
 # Below this confidence the local answer is not trusted and Claude is asked.
 # Change here, or with an env variable such as HEADINGS_THRESHOLD=0.8
@@ -104,8 +114,9 @@ async def _headings_from_api(client: Any, blocks: Sequence[Any], template=None) 
     return out
 
 
-# ── 2-6. Placeholders: still the old Claude/API code (Task 2+) ───────────────
+# ── 2-6. Pass-throughs (Task 2+) ─────────────────────────────────────────────
 # They pass all arguments straight through and return what the old code returns.
+# check_para_relevance picks local or Claude itself, using PARA_REL_ENGINE.
 
 async def check_para_relevance(*args, **kwargs):
     from functions.para_relevance import check_para_relevance as old

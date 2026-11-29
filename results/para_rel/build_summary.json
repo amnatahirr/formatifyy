@@ -1,0 +1,44 @@
+{
+  "counts": {
+    "drop_lowercase_start": 3362,
+    "drop_overview_or_front_matter": 1483,
+    "reports_used": 265,
+    "paragraphs_kept_raw": 7015,
+    "drop_caption": 215,
+    "drop_too_long": 68,
+    "drop_bullet_or_numbered": 901,
+    "drop_before_first_heading": 232,
+    "drop_dot_leaders": 109,
+    "drop_glued_heading": 746,
+    "drop_numbered_list": 136,
+    "drop_not_prose": 29,
+    "drop_dup_other_split": 76,
+    "drop_dup_same_report": 73,
+    "drop_cap_per_report": 12,
+    "no_hard_negative_available": 77
+  },
+  "final_paragraphs": 6854,
+  "per_split": {
+    "test": {
+      "paragraphs": 1056,
+      "pairs": 3168,
+      "pos": 1056,
+      "neg": 2112,
+      "reports": 38
+    },
+    "val": {
+      "paragraphs": 903,
+      "pairs": 2709,
+      "pos": 903,
+      "neg": 1806,
+      "reports": 38
+    },
+    "train": {
+      "paragraphs": 4895,
+      "pairs": 14608,
+      "pos": 4895,
+      "neg": 9713,
+      "reports": 175
+    }
+  }
+}

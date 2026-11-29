@@ -1,0 +1,15 @@
+{
+  "model": "bi_minilm",
+  "t_dec": 0.619,
+  "band_half_width": 0.12,
+  "band_reached_target": true,
+  "pct_to_review_val": 78.8,
+  "local_acc_val": 0.9051,
+  "val_metrics": {
+    "auc": 0.7721,
+    "macro_f1": 0.7426,
+    "acc": 0.781,
+    "flag_precision": 0.7696,
+    "flag_recall": 0.9293
+  }
+}
