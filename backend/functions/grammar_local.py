@@ -101,7 +101,11 @@ def configure_torch_threads() -> None:
 # ═════════════════════════════════════════════════════════════════════════════
 
 def _load_extract_rules():
-    path = ML_DIR / "extract_grammar_sentences.py"
+    # Script lives in brain/ml/grammar/data_prep/ after the ml/ folder reorganisation;
+    # the old flat location is kept as a fallback.
+    path = ML_DIR / "grammar" / "data_prep" / "extract_grammar_sentences.py"
+    if not path.exists():
+        path = ML_DIR / "extract_grammar_sentences.py"
     try:
         spec = importlib.util.spec_from_file_location("_grammar_extract_rules", path)
         mod = importlib.util.module_from_spec(spec)

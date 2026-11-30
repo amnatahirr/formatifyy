@@ -1,10 +1,10 @@
-fastapi==0.104.1
+fastapi==0.109.2   # 0.104 needs anyio<4, which conflicts with anthropic 2.x
 uvicorn==0.24.0
 python-dotenv==1.0.0
 python-multipart==0.0.6
-anthropic==0.39.0
+anthropic==2.3.0
 python-docx==0.8.11
-PyMuPDF==1.24.4
+PyMuPDF==1.24.14
 pypdf>=4.0.0
 pdfplumber>=0.10.0
 Pillow>=10.2.0
@@ -36,3 +36,15 @@ google-auth-oauthlib>=1.2.0
 pypandoc_binary
 scikit-learn==1.8.0  # ethics head (.joblib) isi version se bana hai
 joblib
+
+# Packages the code imports that were missing from this list
+# (versions = the ones the project was developed/tested with)
+xgboost==3.1.3             # heading detection model (headings_xgb*.json)
+APScheduler==3.11.3        # deadline / milestone reminder jobs
+qrcode==8.2                # QR upload / download for the mobile companion
+cryptography==46.0.3       # crypto_utils.py
+pandas==3.0.0
+lxml==6.1.1
+deep-translator==1.11.4    # translate tab (online)
+argostranslate==1.11.0     # translate tab (offline, translate_worker.py)
+pytesseract==0.3.13        # OCR (also needs the Tesseract program installed)

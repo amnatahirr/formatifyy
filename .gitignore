@@ -36,7 +36,7 @@ build/
 .DS_Store
 
 
-frontend/lib/config/api_config.dart
+# frontend/lib/config/api_config.dart is now tracked: the IP is set with --dart-define (see SETUP_GUIDE.md)
 
 formatify/backend/ML/dataset_sources/formatted
 formatify/backend/ML/dataset_sources/unformatted
@@ -111,3 +111,7 @@ __pycache__/
 
 backend/brain/
 backend/.cache/
+
+# Generated submission package and app builds
+submission/
+executable/

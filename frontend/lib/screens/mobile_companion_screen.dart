@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'mobile_qr_upload_screen.dart';
 import 'mobile_qr_download_screen.dart';
 
+import '../config/api_config.dart';
 import '../widgets/tr.dart';
 class MobileCompanionScreen extends StatefulWidget {
   const MobileCompanionScreen({Key? key}) : super(key: key);
@@ -447,7 +448,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
       _hasNavigated = true;
       _controller.stop();
 
-      final host = uri.queryParameters['host'] ?? '172.20.10.2:8000';
+      final host = uri.queryParameters['host'] ?? ApiConfig.serverHost;
 
       if (uri.host == 'qr-upload') {
         final session = uri.queryParameters['session'];
@@ -633,7 +634,7 @@ class _StandaloneUploadPageState extends State<_StandaloneUploadPage> {
   _StandaloneState _state = _StandaloneState.preview;
   String _errorMessage = '';
   final TextEditingController _hostController =
-      TextEditingController(text: '172.20.10.2:8000');
+      TextEditingController(text: ApiConfig.serverHost);
 
   Future<void> _upload() async {
     setState(() => _state = _StandaloneState.uploading);
