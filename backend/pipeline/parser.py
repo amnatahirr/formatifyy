@@ -241,6 +241,9 @@ def _parse_docx(file_path: str, filename: str) -> DocumentModel:
 
     heading_context = ""
     img_counter = 0
+    # Real (effective) formatting per paragraph for the local formatting checker
+    from docx_tools.effective_format import effective_paragraph_format, make_resolver
+    fmt_resolver = make_resolver(doc)
     r_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     blip_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
 
@@ -294,6 +297,13 @@ def _parse_docx(file_path: str, filename: str) -> DocumentModel:
         has_image = _para_has_embedded_image(para._element, rel_images)
 
         if text or has_image:
+            eff: dict = {}
+            if text and fmt_resolver is not None:
+                try:
+                    eff = effective_paragraph_format(fmt_resolver, para._element)
+                except Exception as exc:  # formatting data is optional
+                    print(f"[parser] effective format failed for p{para_idx}: {exc}")
+                    eff = {}
             paragraphs.append(
                 ParagraphBlock(
                     paragraph_id=f"p{para_idx}",
@@ -307,6 +317,15 @@ def _parse_docx(file_path: str, filename: str) -> DocumentModel:
                     numbering_prefix=prefix,
                     prev_blank=prev_blank,
                     next_blank=next_blank,
+                    fmt_font=eff.get("font_name"),
+                    fmt_size=eff.get("font_size"),
+                    fmt_bold=eff.get("bold"),
+                    fmt_italic=eff.get("italic"),
+                    fmt_align=eff.get("alignment"),
+                    fmt_line_spacing=eff.get("line_spacing"),
+                    fmt_space_before=eff.get("space_before"),
+                    fmt_space_after=eff.get("space_after"),
+                    fmt_is_list=eff.get("is_list"),
                 )
             )
 

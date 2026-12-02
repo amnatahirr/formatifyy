@@ -27,6 +27,17 @@ class ParagraphBlock(BaseModel):
     numbering_prefix: Optional[str] = None
     prev_blank: bool = False
     next_blank: bool = False
+    # Effective formatting as Word shows it (DOCX only; None for PDF/TXT).
+    # Filled by pipeline/parser.py, used by functions/formatting_local.py.
+    fmt_font: Optional[str] = None
+    fmt_size: Optional[float] = None
+    fmt_bold: Optional[bool] = None
+    fmt_italic: Optional[bool] = None
+    fmt_align: Optional[str] = None
+    fmt_line_spacing: Optional[float] = None
+    fmt_space_before: Optional[float] = None
+    fmt_space_after: Optional[float] = None
+    fmt_is_list: Optional[bool] = None
 
 
 class ImageBlock(BaseModel):

@@ -10,9 +10,30 @@ from .backends import get_backend, ImageEmbCache, md5_file
 from .s2_features import build, FEATS
 
 
+def _load_bundle(model_path):
+    """
+    Prefer the xgboost-free export (<name>_meta.joblib + <name>_xgb.json, made by
+    backend/scripts/export_image_rel_model.py): the trees run with numpy, because
+    un-pickling / running xgboost after torch has computed something hangs the
+    server (two OpenMP runtimes). Falls back to the original bundle if not exported.
+    """
+    from pathlib import Path
+    p = Path(model_path)
+    meta_p = p.with_name(p.stem + "_meta.joblib")
+    json_p = p.with_name(p.stem + "_xgb.json")
+    if meta_p.is_file() and json_p.is_file():
+        from functions.xgb_numpy import NumpyXGBClassifier
+        bundle = joblib.load(meta_p)
+        bundle["model"] = NumpyXGBClassifier(json_p)
+        return bundle
+    print(f"[image_rel_local] WARNING: {json_p.name} not found — loading xgboost bundle "
+          f"(may hang next to torch; run scripts/export_image_rel_model.py)")
+    return joblib.load(p)
+
+
 class LocalImageRelevance:
     def __init__(self, model_path=None, backend=None, use_ocr=None, use_blip=None):
-        self.b = joblib.load(model_path or config.MODEL_PATH)
+        self.b = _load_bundle(model_path or config.MODEL_PATH)
         fm = self.b["feature_meta"]
         kind = backend or fm.get("backend", "real")
         self.be = get_backend(kind, fm.get("clip") if kind == "real" else None)
