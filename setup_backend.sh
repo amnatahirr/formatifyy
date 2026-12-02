@@ -26,12 +26,8 @@ echo ">> Installing Python packages (this can take 5-15 minutes the first time) 
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
 
-if [ ! -f ".env" ]; then
-  cp .env.example .env
-  echo ">> Created backend/.env from .env.example (edit it to add API keys / Gmail)."
-else
-  echo ">> backend/.env already exists — left unchanged."
-fi
+# create .env from .env.example if missing + generate FORMATIFY_ENC_KEY if empty
+.venv/bin/python scripts/ensure_env.py
 
 mkdir -p uploads outputs
 

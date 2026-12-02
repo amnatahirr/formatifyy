@@ -28,12 +28,8 @@ echo ^>^> Installing Python packages - this can take 5-15 minutes ...
 .venv\Scripts\python -m pip install --upgrade pip
 .venv\Scripts\python -m pip install -r requirements.txt
 
-if not exist ".env" (
-  copy .env.example .env >nul
-  echo ^>^> Created backend\.env from .env.example
-) else (
-  echo ^>^> backend\.env already exists - left unchanged.
-)
+REM create .env from .env.example if missing + generate FORMATIFY_ENC_KEY if empty
+.venv\Scripts\python scripts\ensure_env.py
 
 if not exist "uploads" mkdir uploads
 if not exist "outputs" mkdir outputs

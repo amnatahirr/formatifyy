@@ -14,7 +14,8 @@ if exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 
-if not exist ".env" copy .env.example .env >nul
+REM create .env if missing + generate FORMATIFY_ENC_KEY if empty
+%PY% scripts\ensure_env.py
 
 echo ================================================================
 echo  Formatify backend starting on port %PORT%

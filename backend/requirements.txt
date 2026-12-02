@@ -16,18 +16,18 @@ docxcompose>=1.4.0
 groq>=0.9.0
 
 # Local image analysis (ethics + relevance) — no LLM vision APIs
-torch>=2.0.0
-transformers>=4.36.0
-safetensors>=0.4.0
-numpy>=1.24.0
+torch==2.2.2               # last version with Intel-Mac wheels
+transformers==4.46.3       # 5.x needs newer torch
+safetensors==0.8.0
+numpy==1.26.4              # torch 2.2 is built for numpy 1.x
 
 # Local grammar suggestions (spell-checker; the T5 model uses torch/transformers above)
 pyspellchecker>=0.8.1
 
 # Hybrid plagiarism detection (local MinHash/LSH + MiniLM/FAISS + optional Google CSE)
-sentence-transformers>=2.2.0
+sentence-transformers==3.3.1
 datasketch>=1.6.0
-faiss-cpu>=1.7.4
+faiss-cpu==1.12.0
 requests>=2.31.0
 PyJWT>=2.8.0
 google-api-python-client>=2.108.0
@@ -47,4 +47,7 @@ pandas==3.0.0
 lxml==6.1.1
 deep-translator==1.11.4    # translate tab (online)
 argostranslate==1.11.0     # translate tab (offline, translate_worker.py)
+sentencepiece==0.2.1       # newer 0.2.2+ has no prebuilt wheel for Intel Macs → fails to compile
+ctranslate2==4.8.4         # used by argostranslate
+tokenizers==0.20.3         # matches transformers 4.46
 pytesseract==0.3.13        # OCR (also needs the Tesseract program installed)

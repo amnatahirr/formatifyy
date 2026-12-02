@@ -20,10 +20,8 @@ else
   exit 1
 fi
 
-if [ ! -f ".env" ]; then
-  cp .env.example .env
-  echo ">> backend/.env was missing — created it from .env.example."
-fi
+# create .env if missing + generate FORMATIFY_ENC_KEY if empty (never overwrites values)
+"$PY" scripts/ensure_env.py
 
 IP="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true)"
 echo "================================================================"

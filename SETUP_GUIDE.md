@@ -38,6 +38,8 @@ Double-click `setup_backend.bat` (one time), then `run_backend.bat`.
 * create a private Python environment in `backend/.venv`
 * install everything in `backend/requirements.txt`
 * copy `backend/.env.example` → `backend/.env` (only if `.env` doesn't exist)
+* generate a random `FORMATIFY_ENC_KEY` in `.env` if it is empty — the server cannot start without it
+  (`backend/scripts/ensure_env.py`; existing values are never changed)
 * start `uvicorn main:app --host 0.0.0.0 --port 8000` inside `backend/`
 
 ### Check it works
@@ -51,7 +53,7 @@ cd backend
 python3.11 -m venv .venv
 source .venv/bin/activate                # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                     # Windows: copy .env.example .env
+python scripts/ensure_env.py             # creates .env + generates FORMATIFY_ENC_KEY
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -119,7 +121,11 @@ same Mac.
 
 ## 6. Optional configuration — `backend/.env`
 
-The system runs with the defaults from `.env.example`. These keys enable extra features:
+No IP address is set in the backend `.env` — the server listens on all network
+addresses (`--host 0.0.0.0`). The IP is set only in the **app** (`SERVER_IP`, section 4).
+
+The system runs with the defaults from `.env.example`. `FORMATIFY_ENC_KEY` is
+required and is generated automatically. These keys enable extra features:
 
 | Setting | Enables | Without it |
 |---|---|---|
@@ -127,11 +133,13 @@ The system runs with the defaults from `.env.example`. These keys enable extra f
 | `GEMINI_API_KEY` | Gemini adapter | Not used |
 | `SMTP_*` (Gmail + App Password) | Email notifications, invites, reminders | Emails are not sent; app still works |
 | `JWT_SECRET`, `SUPER_ADMIN_KEY` | Security keys | Defaults from `.env.example` are used — change them for real use |
+| `GROQ_API_KEY` | Voice → template feature | Voice templates show "not configured" |
+| `GOOGLE_*`, `API_URL` | Google Drive sync | Drive sync unavailable |
 | `PLAGIARISM_*` | Plagiarism against a corpus of previous reports | Corpus check finds nothing (see `backend/plagiarism/fyp_reports_raw/README.md`) |
 
 ### Grammar model (≈950 MB)
 The fine-tuned grammar model `brain/ml/models/t5_grammar_v3/` is too large for the
-main zip. Download it from: **`<ADD GOOGLE DRIVE LINK HERE>`** and place the folder at
+main zip. Download it from: **`https://drive.google.com/drive/folders/1NxSXcSNYwVHhuOIdctoVG-LTJfBUNdiJ?usp=sharing`** and place the folder at
 `brain/ml/models/t5_grammar_v3/`. Without it, the grammar tab still runs spell-checking.
 
 ### Translation (optional, offline)
@@ -165,3 +173,4 @@ Formatify_FYP/
 | First analysis is slow | Pretrained models download on first use (needs internet once) |
 | Login says organization not found | Use code `COMSATS-LHR`; if the DB was deleted, restart the server to re-seed |
 | `pip install` fails on torch | Make sure it is Python 3.11 (64-bit), then `pip install --upgrade pip` and retry |
+| `RuntimeError: FORMATIFY_ENC_KEY is not set` | Run `./run_backend.sh` (it generates the key), or `python backend/scripts/ensure_env.py` |
