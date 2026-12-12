@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/providers/notification_provider.dart';
 
 void main() {
@@ -12,6 +13,8 @@ void main() {
     late NotificationProvider provider;
 
     setUp(() {
+      // clear() resets the local-notification baseline stored on the device
+      SharedPreferences.setMockInitialValues({});
       provider = NotificationProvider();
     });
 

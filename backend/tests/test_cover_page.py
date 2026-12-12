@@ -23,6 +23,7 @@ from docx.oxml.ns import qn
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from models import FrontmatterContext, FrontmatterMember
+import frontmatter.frontmatter_generator as fg
 from frontmatter.frontmatter_generator import (
     render_cover_page,
     scaffold_templates,
@@ -30,9 +31,20 @@ from frontmatter.frontmatter_generator import (
 
 
 @pytest.fixture(autouse=True, scope="module")
-def _ensure_templates():
-    """Make sure the cover template exists (scaffold if missing)."""
-    scaffold_templates()
+def _ensure_templates(tmp_path_factory):
+    """Render against a fresh default (Jinja) cover template in a temp folder.
+
+    The real templates folder holds whatever cover the admin uploaded, which
+    these tests must neither depend on nor overwrite.
+    """
+    tmp_dir = str(tmp_path_factory.mktemp("frontmatter_templates"))
+    mp = pytest.MonkeyPatch()
+    mp.setattr(fg, "TEMPLATES_DIR", tmp_dir)
+    mp.setattr(fg, "COVER_TEMPLATE", os.path.join(tmp_dir, "cover_page_template.docx"))
+    mp.setattr(fg, "INFO_TEMPLATE", os.path.join(tmp_dir, "project_info_template.docx"))
+    scaffold_templates(force=True)
+    yield
+    mp.undo()
 
 
 def _cover_paragraphs(ctx: FrontmatterContext) -> list[str]:

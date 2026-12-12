@@ -154,10 +154,10 @@ def test_dispatch_all_swallows_agent_exceptions():
     async def _ok(*_a, **_k):
         return []
 
-    with patch("dispatcher.check_grammar", side_effect=_boom), patch(
-        "dispatcher.check_formatting", side_effect=_ok
-    ), patch("dispatcher.check_images_combined", side_effect=_ok), patch(
-        "dispatcher.check_para_relevance", side_effect=_ok
+    with patch("pipeline.dispatcher.check_grammar", side_effect=_boom), patch(
+        "pipeline.dispatcher.check_formatting", side_effect=_ok
+    ), patch("pipeline.dispatcher.check_images_combined", side_effect=_ok), patch(
+        "pipeline.dispatcher.check_para_relevance", side_effect=_ok
     ):
         result = asyncio.run(dispatch_all(None, batches, template={"name": "t"}))
         assert isinstance(result, list)

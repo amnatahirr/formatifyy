@@ -301,9 +301,11 @@ def test_renumber_heading_prefixes_strips_zero():
     doc = DocxDoc()
     p0 = doc.add_paragraph("0.1. Abstract")
     p0.style = doc.styles["Heading 1"]
-    p1 = doc.add_paragraph("0.1.1 Scope")
-    p1.style = doc.styles["Heading 2"]
-    p2 = doc.add_paragraph("Introduction body text.")
+    p1 = doc.add_paragraph("0.1. Overview")
+    p1.style = doc.styles["Heading 1"]
+    p2 = doc.add_paragraph("0.1.1 Scope")
+    p2.style = doc.styles["Heading 2"]
+    doc.add_paragraph("Introduction body text.")
     with tempfile.NamedTemporaryFile(suffix=".docx", delete=False) as tmp:
         path = tmp.name
     doc.save(path)
@@ -311,10 +313,13 @@ def test_renumber_heading_prefixes_strips_zero():
         n = renumber_heading_prefixes(path)
         assert n >= 1
         out = DocxDoc(path)
-        assert out.paragraphs[0].text.startswith("1."), out.paragraphs[0].text
-        assert "Abstract" in out.paragraphs[0].text
-        assert out.paragraphs[1].text.startswith("1.1."), out.paragraphs[1].text
-        assert "Scope" in out.paragraphs[1].text
+        # Front-matter titles (Abstract) lose the stale "0.1." and stay unnumbered
+        assert out.paragraphs[0].text == "Abstract", out.paragraphs[0].text
+        # Chapter headings never start at 0
+        assert out.paragraphs[1].text.startswith("1."), out.paragraphs[1].text
+        assert "Overview" in out.paragraphs[1].text
+        assert out.paragraphs[2].text.startswith("1.1."), out.paragraphs[2].text
+        assert "Scope" in out.paragraphs[2].text
     finally:
         os.unlink(path)
 
