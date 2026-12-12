@@ -1,6 +1,6 @@
 """Embedding backends. 'fake' = deterministic, no downloads, for pipeline smoke tests only.
 'real' = CLIP/SigLIP + MiniLM (+ BLIP) via transformers / sentence-transformers."""
-import hashlib, json, pickle, re
+import hashlib, json, pickle, re, threading
 from pathlib import Path
 import numpy as np
 from . import config
@@ -60,13 +60,22 @@ class RealBackend:
         self.mini_name = mini_name or config.MINI_MODEL
         self.blip_name = blip_name or config.BLIP_MODEL
         self._clip = self._proc = self._mini = self._blip = self._blip_proc = None
+        # The server scores several images in parallel threads: load each model once,
+        # and publish it only when fully ready (else another thread sees _clip set
+        # while _proc is still None -> "'NoneType' object is not callable").
+        self._load_lock = threading.Lock()
         self.is_siglip = "siglip" in self.clip_name.lower()
 
     def _load_clip(self):
-        if self._clip is None:
-            from transformers import AutoModel, AutoProcessor
-            self._clip = AutoModel.from_pretrained(self.clip_name).to(self.device).eval()
-            self._proc = AutoProcessor.from_pretrained(self.clip_name)
+        if self._clip is not None:
+            return
+        with self._load_lock:
+            if self._clip is None:
+                from transformers import AutoModel, AutoProcessor
+                proc = AutoProcessor.from_pretrained(self.clip_name)
+                model = AutoModel.from_pretrained(self.clip_name).to(self.device).eval()
+                self._proc = proc
+                self._clip = model  # set last: other threads check _clip
 
     @staticmethod
     def _tensor(out):
@@ -100,16 +109,20 @@ class RealBackend:
 
     def mini_text(self, texts, bs=128):
         if self._mini is None:
-            from sentence_transformers import SentenceTransformer
-            self._mini = SentenceTransformer(self.mini_name, device=self.device)
+            with self._load_lock:
+                if self._mini is None:
+                    from sentence_transformers import SentenceTransformer
+                    self._mini = SentenceTransformer(self.mini_name, device=self.device)
         return _l2(self._mini.encode(list(texts), batch_size=bs, show_progress_bar=False)) if texts else np.zeros((0, 384), np.float32)
 
     def blip_caption(self, paths):
         from PIL import Image
         if self._blip is None:
-            from transformers import BlipForConditionalGeneration, BlipProcessor
-            self._blip_proc = BlipProcessor.from_pretrained(self.blip_name)
-            self._blip = BlipForConditionalGeneration.from_pretrained(self.blip_name).to(self.device).eval()
+            with self._load_lock:
+                if self._blip is None:
+                    from transformers import BlipForConditionalGeneration, BlipProcessor
+                    self._blip_proc = BlipProcessor.from_pretrained(self.blip_name)
+                    self._blip = BlipForConditionalGeneration.from_pretrained(self.blip_name).to(self.device).eval()
         out = []
         with self.torch.no_grad():
             for p in paths:

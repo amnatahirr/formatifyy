@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:app_links/app_links.dart';
+import 'config/api_config.dart';
 import 'config/dev_user_config.dart';
 import 'services/auth_token_store.dart';
 import 'screens/login_screen.dart';
@@ -105,7 +106,7 @@ final messengerKey = GlobalKey<ScaffoldMessengerState>();
       return;
     }
 
-    final host = uri.queryParameters['host'] ?? '172.20.10.2:8000';
+    final host = uri.queryParameters['host'] ?? ApiConfig.serverHost;
 
     if (uri.host == 'qr-upload') {
       final session = uri.queryParameters['session'];

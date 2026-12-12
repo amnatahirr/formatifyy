@@ -9,8 +9,9 @@ library: same JSON file, same probabilities.
 
 Training (brain/ml/train_headings_v4.py) still uses the real xgboost.
 
-Supports what our heading models use: gbtree, numerical splits,
-multi:softprob / multi:softmax, early stopping (best_iteration).
+Supports what our models use: gbtree, numerical splits,
+multi:softprob / multi:softmax (heading models), binary:logistic (image
+relevance model), early stopping (best_iteration).
 """
 
 from __future__ import annotations
@@ -58,14 +59,21 @@ class NumpyXGBClassifier:
         m = json.loads(Path(path).read_text(encoding="utf-8"))
         learner = m["learner"]
         objective = learner["objective"]["name"]
-        if objective not in ("multi:softprob", "multi:softmax"):
+        if objective not in ("multi:softprob", "multi:softmax", "binary:logistic"):
             raise ValueError(f"unsupported objective {objective}")
+        self.binary = objective == "binary:logistic"
         booster = learner["gradient_booster"]
         if booster["name"] != "gbtree":
             raise ValueError(f"unsupported booster {booster['name']}")
         model = booster["model"]
-        self.n_classes = int(learner["learner_model_param"]["num_class"])
-        self.n_features = int(learner["learner_model_param"]["num_feature"])
+        lmp = learner["learner_model_param"]
+        self.n_classes = 2 if self.binary else int(lmp["num_class"])
+        self.n_features = int(lmp["num_feature"])
+        # binary: base_score is a probability; trees add to its log-odds
+        self.base_margin = 0.0
+        if self.binary:
+            base = float(str(lmp.get("base_score", "0.5")).strip("[]"))
+            self.base_margin = float(np.log(base / (1.0 - base)))
 
         # Early stopping: XGBClassifier predicts with trees up to best_iteration
         n_trees = len(model["trees"])
@@ -75,12 +83,17 @@ class NumpyXGBClassifier:
             n_trees = int(indptr[int(best) + 1])
         self.trees: List[_Tree] = [_Tree(t) for t in model["trees"][:n_trees]]
         self.tree_class = np.asarray(model["tree_info"][:n_trees], dtype=np.int64)
-        # base_score is the same for every class, so it cancels out in softmax
+        # multi-class: base_score is the same for every class, so it cancels out in softmax
 
     def predict_margin(self, X) -> np.ndarray:
         X = np.asarray(X, dtype=np.float32)
         if X.ndim != 2 or X.shape[1] != self.n_features:
             raise ValueError(f"expected (n, {self.n_features}) features, got {X.shape}")
+        if self.binary:
+            out = np.full(len(X), self.base_margin)
+            for tree in self.trees:
+                out += tree.predict(X).astype(np.float64)
+            return out
         out = np.zeros((len(X), self.n_classes))
         for tree, k in zip(self.trees, self.tree_class):
             out[:, k] += tree.predict(X).astype(np.float64)
@@ -88,6 +101,9 @@ class NumpyXGBClassifier:
 
     def predict_proba(self, X) -> np.ndarray:
         z = self.predict_margin(X)
+        if self.binary:
+            pos = 1.0 / (1.0 + np.exp(-z))
+            return np.column_stack([1.0 - pos, pos])
         z -= z.max(axis=1, keepdims=True)
         e = np.exp(z)
         return e / e.sum(axis=1, keepdims=True)

@@ -72,6 +72,13 @@ async def check_formatting(
     if not batch.paragraphs:
         return []
 
+    # ENGINE=local → no LLM: lists by rules, font/spacing/alignment from the
+    # paragraph's real formatting (functions/formatting_local.py).
+    from engine import ENGINE
+    if ENGINE == "local":
+        from functions.formatting_local import check_formatting_local
+        return await check_formatting_local(client, batch, template, outline=outline)
+
     # ── Deterministic list pre-pass (before LLM) ─────────────────────────────
     from docx_tools.list_detection import (
         build_list_hint_payload,
