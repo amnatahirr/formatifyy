@@ -1,9 +1,9 @@
 """
 engine.py — one switch for every check: our own local models or the Claude API.
 
-    ENGINE=api    (default) every check uses the old Claude code, nothing changes.
-    ENGINE=local  use our trained local model; ask Claude only when the local
-                  model is unsure (confidence below the threshold).
+    ENGINE=local  (default) use our trained local model; ask Claude only when the
+                  local model is unsure (confidence below the threshold) or fails.
+    ENGINE=api    every check uses the old Claude code.
 
 Every result has the same small shape:
     {"label": ..., "confidence": 0.0-1.0 or None, "used_fallback": True/False}
@@ -20,10 +20,10 @@ from typing import Any, Dict, List, Optional, Sequence
 
 # ── Config ───────────────────────────────────────────────────────────────────
 
-ENGINE = os.getenv("ENGINE", "api").strip().lower()
+ENGINE = os.getenv("ENGINE", "local").strip().lower()
 if ENGINE not in ("api", "local"):
-    print(f"[engine] Unknown ENGINE={ENGINE!r}, using 'api'")
-    ENGINE = "api"
+    print(f"[engine] Unknown ENGINE={ENGINE!r}, using 'local'")
+    ENGINE = "local"
 
 # Which local heading model: "v3" = text+context (works on unformatted input),
 # "v2" = font size / bold / style (needs a formatted document).

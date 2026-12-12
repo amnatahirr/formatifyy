@@ -5,9 +5,9 @@ functions/para_relevance.py — Paragraph relevance checker.
 Checks whether each paragraph belongs under its current heading context.
 
 Two engines, chosen by PARA_REL_ENGINE (see engine.py):
-  claude (default)  asks Claude; also returns the heading it should be under.
-  local             our cross-encoder (brain/ml/para_rel); soft suggestion only,
+  local (default)   our cross-encoder (brain/ml/para_rel); soft suggestion only,
                     no target heading. Falls back to Claude if it cannot run.
+  claude            asks Claude; also returns the heading it should be under.
 """
 
 from __future__ import annotations

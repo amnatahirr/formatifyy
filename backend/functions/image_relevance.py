@@ -319,7 +319,7 @@ def surrounding_context_for_image(
 
 # ======================================================================
 # ENGINE=local : our trained model (backend/image_rel_local, trained in brain/ml/image_rel)
-#   ENGINE=api (default) keeps the original CLIP-threshold code below untouched.
+#   ENGINE=local is the default; ENGINE=api keeps the original CLIP-threshold code below untouched.
 # ======================================================================
 
 _LOCAL_SCORER = None
@@ -327,7 +327,7 @@ _LOCAL_LOCK = threading.Lock()
 
 
 def _use_local_engine() -> bool:
-    return os.getenv("ENGINE", "api").strip().lower() == "local"
+    return os.getenv("ENGINE", "local").strip().lower() == "local"
 
 
 def _get_local_scorer():
