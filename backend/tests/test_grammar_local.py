@@ -174,7 +174,7 @@ def test_heading_and_label_lines_are_spell_checked():
 def test_short_lines_never_reach_the_model(monkeypatch):
     seen = []
 
-    def fake_correct(sentences, batch_size=8, progress=None):
+    def fake_correct(sentences, batch_size=8, progress=None, on_batch=None, cancelled=None):
         seen.extend(sentences)
         return list(sentences)
 

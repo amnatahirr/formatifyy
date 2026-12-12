@@ -1329,11 +1329,11 @@ def analyze_headings(
         if row.get("source") == "claude_only":
             if decision in ("keep", "discard"):
                 row["user_decision"] = decision
+            else:
+                row["user_decision"] = "pending"
             chosen = (user_levels or {}).get(str(pid))
             if decision == "keep" and chosen:
                 row["level"] = _level_label(int(chosen))
-            else:
-                row["user_decision"] = "pending"
             if decision == "discard":
                 row["is_heading"] = False
                 row["fix_needed"] = False

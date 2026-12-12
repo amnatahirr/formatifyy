@@ -15,7 +15,7 @@ void main() {
             padding: EdgeInsets.all(24),
             child: SizedBox(
               width: 640,
-              child: SuperAdminMockGrowthChart(counts: counts, labels: labels),
+              child: SuperAdminGrowthChart(counts: counts, labels: labels),
             ),
           ),
         ),
@@ -23,16 +23,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('sa_mock_growth_chart')), findsOneWidget);
+    expect(find.byKey(const Key('sa_growth_chart')), findsOneWidget);
     expect(find.text('Jan'), findsOneWidget);
     expect(find.text('Jun'), findsOneWidget);
 
     for (var i = 0; i < counts.length; i++) {
-      expect(tester.getSize(find.byKey(Key('sa_mock_growth_bar_$i'))).height, greaterThan(8));
+      expect(tester.getSize(find.byKey(Key('sa_growth_bar_$i'))).height, greaterThan(8));
     }
 
-    final firstH = tester.getSize(find.byKey(const Key('sa_mock_growth_bar_0'))).height;
-    final lastH = tester.getSize(find.byKey(const Key('sa_mock_growth_bar_5'))).height;
+    final firstH = tester.getSize(find.byKey(const Key('sa_growth_bar_0'))).height;
+    final lastH = tester.getSize(find.byKey(const Key('sa_growth_bar_5'))).height;
     expect(lastH, greaterThan(firstH));
     expect(lastH, closeTo(86, 0.5)); // (4/4)*78 + 8
   });

@@ -28,6 +28,11 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 os.environ.setdefault("SUPER_ADMIN_KEY", "super_secret_master_key_here")
+
+# torch and faiss each ship their own OpenMP runtime on macOS; loading both in
+# one test process segfaults unless OpenMP is single-threaded.
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("JWT_SECRET", "formatify_dev_jwt_secret_change_me")
 # Keep plagiarism/web/LLM optional for unit suite speed
 os.environ.setdefault("PLAGIARISM_ENABLE_WEB", "false")

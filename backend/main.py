@@ -95,6 +95,7 @@ def _resolve_org_for_auth(org_code: str | None, request: Request) -> dict:
 from pipeline.dispatcher import dispatch_all, dispatch_freeform
 from models import AnalysisReport, UserLoginRequest, UserSignupRequest, TemplateCreateRequest, TemplateUpdateRequest, ChangePasswordRequest
 from pipeline.parser import parse_file, parse_text
+from utils.file_validation import CorruptedFileError, validate_upload
 from docx_tools.reformatter import reformat_document, convert_docx_to_pdf
 from issue_utils import (
     build_document_blocks,
@@ -1870,13 +1871,37 @@ async def upload_document(
     if not tmpl:
         raise HTTPException(status_code=400, detail="Template not found for this organization.")
 
+    # Read bytes and validate BEFORE saving to disk or database
+    contents = await file.read()
+    try:
+        validate_upload(file.filename or "", contents)
+    except CorruptedFileError as e:
+        try:
+            from services.notification_service import notify, NotificationType
+            notify(
+                org_id=org_id,
+                user_id=user_id,
+                type=NotificationType.UPLOAD_REJECTED,
+                title="Upload rejected",
+                body=f"Your file '{file.filename}' could not be processed: {str(e)}",
+                entity_type="document",
+                entity_id=None,
+                payload={"screen": "upload"},
+            )
+        except Exception as exc:
+            logger.exception("Failed to send upload rejection notification: %s", exc)
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "corrupted_file", "message": str(e)},
+        )
+
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     stored_filename = f"{timestamp}_{file.filename}"
     file_path = os.path.join(UPLOAD_DIR, stored_filename)
-    
+
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-        
+        buffer.write(contents)
+
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(

@@ -19,6 +19,36 @@ def _sup_row_id(seeded_users: dict) -> int:
     return int(sid)
 
 
+def _reset_student_supervision(client, auth_headers, seeded_users) -> None:
+    """Free the seeded student so a new supervisor request is allowed.
+
+    The app allows one supervisor at a time, so groups accepted by earlier
+    tests (and their pending requests) must be cleared first. Only touches
+    the throwaway test database.
+    """
+    sup_uid = _uid(seeded_users, "supervisor")
+    pending = client.get(
+        f"/api/supervisor/assignment-requests?user_id={sup_uid}&status=pending",
+        headers=auth_headers["supervisor"],
+    )
+    for req in pending.json().get("requests") or []:
+        client.post(
+            f"/api/supervisor/assignment-requests/{req['id']}/reject?user_id={sup_uid}",
+            json={"reason": "test reset"},
+            headers=auth_headers["supervisor"],
+        )
+    groups = client.get(
+        f"/api/supervisor/groups?user_id={sup_uid}",
+        headers=auth_headers["supervisor"],
+    )
+    for g in groups.json().get("groups") or []:
+        client.post(
+            f"/api/supervisor/groups/{g['id']}/discard?user_id={sup_uid}",
+            json={"reason": "test reset"},
+            headers=auth_headers["supervisor"],
+        )
+
+
 def _create_pending_request(
     client,
     auth_headers,
@@ -26,6 +56,7 @@ def _create_pending_request(
     *,
     group_name: str | None = None,
 ) -> Dict[str, Any]:
+    _reset_student_supervision(client, auth_headers, seeded_users)
     student_id = _uid(seeded_users, "student")
     payload = {
         "supervisor_id": _sup_row_id(seeded_users),

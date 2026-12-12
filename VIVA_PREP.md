@@ -230,7 +230,7 @@ Analysis background job mein chalta hai aur progress app ko stream hoti hai, isl
 - **System / UAT:** demo users ke saath poora flow.
 
 **Q48. Kya saare tests pass hain?**
-⚠️ **Abhi 183 pass aur 9 fail hain** (cover page 4, upload validation 2, heading detection 2, grammar 1). Viva se pehle inhein theek karein, kyunke examiner `pytest` chalwa sakte hain.
+Haan: backend unit tests 192/192, backend API/integration tests 150 pass (3 skipped, 1 expected-fail), Flutter app tests 29/29. Chalane ka tareeqa: `TESTING_DEMO.md`.
 
 **Q49. Black-box testing ka example?**
 Corrupted `.docx` ya empty file upload karo → 422 error aana chahiye. Ghalat role (student) admin endpoint call kare → 403. Template change karke wahi report → naye rules ke mutabiq issues.
@@ -253,7 +253,7 @@ Har member ka module clear ho, lekin har member poora flow samjha sake.
 
 ## Part C — Viva se pehle kya theek karna hai
 
-1. **9 failing tests** theek karein (`cd backend && python3.11 -m pytest tests -q`).
+1. ~~9 failing tests~~ ✅ theek ho gaye (dekhein `TESTING_DEMO.md`).
 2. **Plagiarism corpus:** `backend/plagiarism/fyp_corpus/` mein abhi sirf README hai. Demo se pehle pichli reports daal kar index banayein (`backend/scripts/build_corpus.py`), warna plagiarism hamesha 0% aayega.
 3. **Paragraph relevance local model:** `brain/ml/models/para_rel_v1/` folder nahi mila. Iske baghair local engine Claude par fallback karta hai. Model folder wahan rakhein.
 4. **Password hashing** bcrypt par shift karein (ya kamzori ke taur par tayyar rahein).
