@@ -115,3 +115,10 @@ backend/.cache/
 # Generated submission package and app builds
 submission/
 executable/
+
+backend/formatify.db
+
+brain/ml/models/para_rel_v1/
+brain/ml/models/_dryrun/
+models_share/
+formatify_models.zip
