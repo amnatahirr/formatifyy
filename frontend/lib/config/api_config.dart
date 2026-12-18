@@ -11,7 +11,7 @@ class ApiConfig {
   //   flutter build apk --dart-define=SERVER_IP=192.168.1.5
   // If nothing is passed, the defaults below are used.
   static const String serverIp =
-      String.fromEnvironment('SERVER_IP', defaultValue: "192.168.100.9");
+      String.fromEnvironment('SERVER_IP', defaultValue: "192.168.1.6");
   static const String serverPort =
       String.fromEnvironment('SERVER_PORT', defaultValue: "8000");
 

@@ -345,7 +345,7 @@ class _DocumentReviewScreenState extends State<DocumentReviewScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Tr('Long-press a paragraph, table or image to add a comment',
+                        Tr('Click or long-press a paragraph, table or image to add a comment',
                           style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.5)),
                         ),
                       ],
@@ -360,14 +360,6 @@ class _DocumentReviewScreenState extends State<DocumentReviewScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2, color: AdminColors.primary),
                       ),
                     ),
-                  IconButton(
-                    tooltip: _pageMode ? 'Analysis view' : 'Page view',
-                    onPressed: () => setState(() => _pageMode = !_pageMode),
-                    icon: Icon(
-                      _pageMode ? Icons.view_agenda_outlined : Icons.description_outlined,
-                      color: Colors.white,
-                    ),
-                  ),
                   if (!_pageMode)
                   IconButton(
     tooltip: _hideFrontMatter ? 'Show cover & contents' : 'Hide cover & contents',
@@ -1566,6 +1558,8 @@ class _WordBlock extends StatelessWidget {
         bottom: style.spaceAfterPt * 1.333 * fontScale,
       ),
       child: InkWell(
+        onTap: onLongPress,
+        onSecondaryTap: onLongPress,
         onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(4),
         child: Container(

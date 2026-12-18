@@ -5,6 +5,41 @@ import 'package:flutter/material.dart';
 import '../../models/supervisor_models.dart';
 
 import '../../widgets/tr.dart';
+
+/// Clickable overlay for one paragraph: tap / right-click / long-press all
+/// open the comment flow; hover shows a faint highlight on desktop.
+class _RegionTarget extends StatefulWidget {
+  final Color? fill;
+  final VoidCallback onActivate;
+
+  const _RegionTarget({required this.fill, required this.onActivate});
+
+  @override
+  State<_RegionTarget> createState() => _RegionTargetState();
+}
+
+class _RegionTargetState extends State<_RegionTarget> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.fill ??
+        (_hover ? const Color(0xFF6366F1).withOpacity(0.14) : Colors.transparent);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.onActivate,
+        onSecondaryTap: widget.onActivate,
+        onLongPress: widget.onActivate,
+        child: ColoredBox(color: color),
+      ),
+    );
+  }
+}
+
 /// Normalised (0..1) box of one paragraph on one page.
 class PageRegion {
   final int paragraphId;
@@ -161,13 +196,12 @@ class _DocumentPageViewState extends State<DocumentPageView> {
                     top: r.rect.top * h,
                     width: r.rect.width * w,
                     height: r.rect.height * h,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onLongPress: () {
+                    child: _RegionTarget(
+                      fill: _fill(r),
+                      onActivate: () {
                         final p = widget.paragraphsById[r.paragraphId];
                         if (p != null) widget.onLongPress(p);
                       },
-                      child: ColoredBox(color: _fill(r) ?? Colors.transparent),
                     ),
                   ),
               ],
