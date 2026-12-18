@@ -202,6 +202,8 @@ def init_db():
         cursor.execute("ALTER TABLE users ADD COLUMN department_id INTEGER")
     if "current_semester" not in user_columns:
         cursor.execute("ALTER TABLE users ADD COLUMN current_semester INTEGER")
+    if "registration_id" not in user_columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN registration_id TEXT")
 
     # 3. Create Templates table
     cursor.execute("""
@@ -1128,6 +1130,7 @@ def _ensure_users_org_scoped_uniqueness(cursor) -> None:
                 department_id INTEGER,
                 current_semester INTEGER,
                 org_id INTEGER DEFAULT 1,
+                registration_id TEXT,
                 FOREIGN KEY (university_id) REFERENCES universities(id)
             )
             """
@@ -1147,6 +1150,7 @@ def _ensure_users_org_scoped_uniqueness(cursor) -> None:
                 "department_id",
                 "current_semester",
                 "org_id",
+                "registration_id",
             )
             if c in existing
         ]

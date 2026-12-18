@@ -364,6 +364,8 @@ async def signup(payload: UserSignupRequest, request: Request):
             detail="current_semester must be 6 or 7 when provided.",
         )
 
+    registration_id = (payload.registration_id or "").strip() or None
+
     conn = get_db()
     cursor = conn.cursor()
 
@@ -374,6 +376,15 @@ async def signup(payload: UserSignupRequest, request: Request):
     if cursor.fetchone():
         conn.close()
         raise HTTPException(status_code=409, detail="Email is already registered.")
+
+    if registration_id:
+        cursor.execute(
+            "SELECT id FROM users WHERE LOWER(registration_id) = LOWER(?) AND org_id = ?",
+            (registration_id, org_id),
+        )
+        if cursor.fetchone():
+            conn.close()
+            raise HTTPException(status_code=409, detail="Registration ID is already registered.")
 
     cursor.execute(
         "SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND org_id = ?",
@@ -409,9 +420,9 @@ async def signup(payload: UserSignupRequest, request: Request):
         """
         INSERT INTO users (
             username, email, password_hash, role, university_id,
-            department_id, current_semester, org_id
+            department_id, current_semester, org_id, registration_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             payload.username,
@@ -422,6 +433,7 @@ async def signup(payload: UserSignupRequest, request: Request):
             payload.department_id,
             payload.current_semester,
             org_id,
+            registration_id,
         ),
     )
     conn.commit()
@@ -470,6 +482,7 @@ async def signup(payload: UserSignupRequest, request: Request):
         "university_id": user["university_id"],
         "department_id": user["department_id"],
         "current_semester": user["current_semester"],
+        "registration_id": user["registration_id"],
         "org_id": org_id,
         "org_code": org.get("code"),
         "access_token": token,

@@ -7,6 +7,7 @@ import '../../services/admin_api_service.dart';
 import '../../widgets/admin/admin_ui.dart';
 
 import '../../widgets/tr.dart';
+import 'promote_semester_screen.dart';
 class DeadlinesScreen extends StatefulWidget {
   final bool embedded;
 
@@ -74,94 +75,11 @@ class _DeadlinesScreenState extends State<DeadlinesScreen> {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
-Future<void> _promoteSemesters() async {
-  final userId = context.read<AuthProvider>().userId;
-  if (userId == null) return;
-  try {
-    final students = await _api.fetchPromoteStudents(userId);
-    if (!mounted) return;
-    if (students.isEmpty) {
-      showAdminSnackBar(context, 'No active students found.', isError: true);
-      return;
-    }
-
-    final held = <int>{}; // jin ko promote NAHI karna
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final promoting = students.length - held.length;
-          return AlertDialog(
-            backgroundColor: AdminColors.surface,
-            title: const Tr('Promote Semester'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'The students listed below are eligible for promotion to the next semester. You can hold back specific students from promotion by unchecking their boxes.',
-                    style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13),
-                  ),
-                  const SizedBox(height: 8),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: students.map((s) {
-                        final id = s['id'] as int;
-                        return CheckboxListTile(
-                          dense: true,
-                          value: !held.contains(id),
-                          onChanged: (v) => setDialogState(() {
-                            if (v == true) {
-                              held.remove(id);
-                            } else {
-                              held.add(id);
-                            }
-                          }),
-                          title: Text(
-                            '${s['username']}',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          subtitle: Text(
-                            'Semester ${s['current_semester']}'
-                            '${s['current_semester'] == 8 ? ' (promoted to. graduation)' : ''}',
-                            style: TextStyle(color: Colors.white.withOpacity(0.6)),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('$promoting will be promoted, ${held.length} will be on holds.',
-                      style: const TextStyle(color: Colors.white)),
-                  const Text('This action cannot be undo.',
-                      style: TextStyle(color: Colors.redAccent, fontSize: 12)),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Tr('Cancel')),
-              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Tr('Promote')),
-            ],
-          );
-        },
-      ),
+  void _promoteSemesters() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const PromoteSemesterScreen()),
     );
-    if (ok != true) return;
-
-    final r = await _api.promoteSemester(userId, excludeIds: held.toList());
-    if (!mounted) return;
-    showAdminSnackBar(
-      context,
-      '${r['promoted']} promoted, ${r['graduated']} graduated, ${r['held_back']} held back.',
-    );
-  } catch (e) {
-    if (!mounted) return;
-    showAdminSnackBar(context, e.toString(), isError: true);
   }
-}
 
   Future<void> _openDeadlineSheet({DeadlineModel? item}) async {
     final titleController = TextEditingController(text: item?.title ?? '');

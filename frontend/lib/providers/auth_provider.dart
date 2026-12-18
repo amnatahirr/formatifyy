@@ -249,6 +249,7 @@ class AuthProvider extends ChangeNotifier {
     int? universityId,
     required int departmentId,
     int? currentSemester,
+    String? registrationId,
     bool rememberMe = true,
   }) async {
     _isLoading = true;
@@ -257,6 +258,8 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final body = <String, dynamic>{
+        if (registrationId != null && registrationId.trim().isNotEmpty)
+          "registration_id": registrationId.trim(),
         "username": username,
         "email": email,
         "password": password,

@@ -1536,11 +1536,13 @@ def promote_students_list(
     try:
         cur.execute(
             """
-            SELECT id, username, email, current_semester
-            FROM users
-            WHERE org_id = ? AND role = 'student'
-              AND COALESCE(is_graduated, 0) = 0 AND current_semester IS NOT NULL
-            ORDER BY current_semester, username
+            SELECT u.id, u.username, u.email, u.current_semester,
+                   u.department_id, u.registration_id, d.name AS department_name
+            FROM users u
+            LEFT JOIN departments d ON d.id = u.department_id
+            WHERE u.org_id = ? AND u.role = 'student'
+              AND COALESCE(u.is_graduated, 0) = 0 AND u.current_semester IS NOT NULL
+            ORDER BY u.current_semester, u.username
             """,
             (org_id,),
         )

@@ -43,6 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _firstNameController = TextEditingController();
+  final _registrationIdController = TextEditingController();
   final _lastNameController = TextEditingController();
 
   final _emailFocusNode = FocusNode();
@@ -162,6 +163,7 @@ Future<void> _removeRecentOrgCode(String code) async {
     _emailController.dispose();
     _passwordController.dispose();
     _firstNameController.dispose();
+    _registrationIdController.dispose();
     _lastNameController.dispose();
     _emailFocusNode.dispose();
     _orgCodeController.dispose();
@@ -794,6 +796,14 @@ Widget _buildLoginFields({required bool showCompactBrand}) {
           hint: 'Full name',
           icon: Icons.person_outline_rounded,
         ),
+        if (DevUserConfig.requiresSemesterOnSignup) ...[
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _registrationIdController,
+            hint: 'Registration ID (e.g. SP23-BSE-038)',
+            icon: Icons.badge_outlined,
+          ),
+        ],
         const SizedBox(height: 14),
         _buildTextField(
           controller: _emailController,
@@ -1450,6 +1460,7 @@ Widget _buildTextField({
       _passwordController.text,
       departmentId: _selectedDepartmentId!,
       currentSemester: requiresSemester ? _selectedSemester : null,
+      registrationId: requiresSemester ? _registrationIdController.text : null,
       rememberMe: true,
     );
 

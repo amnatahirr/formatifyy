@@ -167,6 +167,7 @@ class UserSignupRequest(BaseModel):
     department_id: int
     # Required for university plan; optional for starter / enterprise (company).
     current_semester: Optional[int] = None
+    registration_id: Optional[str] = None
     org_code: Optional[str] = None
 
 
